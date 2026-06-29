@@ -34,8 +34,10 @@ describe('Issue #371 - custom rule groups keep full proxy choices without countr
     const expectedFlatMembers = [...expectedSingboxFlatMembers, 'REJECT'];
 
     const expectCompleteOptionsWithoutCountries = (members, expectedMembers) => {
-        expect(members).toEqual(expectedMembers);
-        expect(members.some(member =>
+        // Strip the relay-chain landing option this fork injects into every selector.
+        const filtered = members.filter(member => member !== '🔓 链式落地');
+        expect(filtered).toEqual(expectedMembers);
+        expect(filtered.some(member =>
             member.includes('🇺🇸') || member.includes('🇬🇧') || member.includes('United States') || member.includes('United Kingdom')
         )).toBe(false);
     };

@@ -478,6 +478,60 @@ export class SingboxConfigBuilder extends BaseConfigBuilder {
             });
     }
 
+    addSelectors() {
+        super.addSelectors();
+        this.addChainProxyGroups();
+    }
+
+    /**
+     * Build the relay-chain outbounds (custom feature).
+     *
+     * Sing-box supports per-outbound `detour`, which makes an outbound dial out
+     * through another outbound (the same mechanism Clash exposes as
+     * `dialer-proxy`). We mirror the Clash chain feature here:
+     *   - For every real node we add a "<tag>-chain" duplicate whose `detour`
+     *     points at the Relay selector (中转站).
+     *   - "Chain Landing" (链式落地) selects the landing node (a -chain duplicate).
+     *   - "Relay" (中转站) selects the first-hop / transit node (a real node).
+     * Chain Landing is also offered inside the routing selectors. Traffic flows:
+     *   rule selector -> Chain Landing (landing node) -detour-> Relay (transit node).
+     */
+    addChainProxyGroups() {
+        const realProxies = this.getProxies();
+        const realTags = realProxies.map(proxy => this.getProxyName(proxy)).filter(Boolean);
+        if (realTags.length === 0) return;
+
+        const relayTag = this.t('outboundNames.Relay');
+        const chainLandingTag = this.t('outboundNames.Chain Landing');
+
+        // Landing duplicates: same node config, but dialed through the Relay selector.
+        const chainProxies = realProxies.map(proxy => ({
+            ...deepCopy(proxy),
+            tag: `${proxy.tag}-chain`,
+            detour: relayTag
+        }));
+        this.config.outbounds.push(...chainProxies);
+        const chainTags = chainProxies.map(proxy => proxy.tag);
+
+        // Offer the chain as a target inside existing routing selectors.
+        (this.config.outbounds || []).forEach(outbound => {
+            if (outbound?.type === 'selector' && Array.isArray(outbound.outbounds)) {
+                outbound.outbounds.push(chainLandingTag);
+            }
+        });
+
+        this.config.outbounds.push({
+            type: 'selector',
+            tag: chainLandingTag,
+            outbounds: chainTags
+        });
+        this.config.outbounds.push({
+            type: 'selector',
+            tag: relayTag,
+            outbounds: realTags
+        });
+    }
+
     buildRouteTarget(rule) {
         if (REJECT_ACTION_RULES.has(rule?.outbound) || rule?.outbound === 'REJECT') {
             return { action: 'reject' };

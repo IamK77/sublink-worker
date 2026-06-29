@@ -160,7 +160,7 @@ FINAL,DIRECT
             );
 
             const result = await builder.build();
-            const proxies = result.outbounds.filter(o => o.server);
+            const proxies = result.outbounds.filter(o => o.server && !o.tag.endsWith('-chain'));
 
             expect(proxies.length).toBe(5);
             expect(proxies.map(p => p.tag)).toContain('HK-SS');
@@ -182,7 +182,7 @@ FINAL,DIRECT
             const resultYaml = await builder.build();
             const yaml = await import('js-yaml');
             const result = yaml.load(resultYaml);
-            const proxies = result.proxies;
+            const proxies = result.proxies.filter(p => !p.name.endsWith('-chain'));
 
             expect(proxies.length).toBe(5);
             expect(proxies.map(p => p.name)).toContain('HK-SS');

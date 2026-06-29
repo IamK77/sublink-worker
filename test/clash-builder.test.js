@@ -35,7 +35,8 @@ proxy-groups:
     expect(grp).toBeDefined();
 
     const expected = ['DIRECT', 'REJECT', 'Valid-SS'];
-    const actual = grp.proxies || [];
+    // Strip the relay-chain landing option this fork injects into every selector.
+    const actual = (grp.proxies || []).filter(p => p !== '🔓 链式落地');
 
     expect(actual).toEqual(expected);
   });

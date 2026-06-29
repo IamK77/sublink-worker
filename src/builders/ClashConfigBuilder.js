@@ -637,6 +637,61 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
         });
     }
 
+    addSelectors() {
+        super.addSelectors();
+        this.addChainProxyGroups();
+    }
+
+    /**
+     * Build the relay-chain proxy groups (custom feature).
+     *
+     * Mihomo/Clash supports per-node `dialer-proxy`, which makes a node dial out
+     * through another proxy or proxy-group. We exploit that to expose a two-hop
+     * chain entirely through group selection, with no manual YAML editing:
+     *   - For every real node we add a "<name>-chain" duplicate whose
+     *     `dialer-proxy` points at the Relay group (中转站).
+     *   - "Chain Landing" (链式落地) selects the landing node (a -chain duplicate).
+     *   - "Relay" (中转站) selects the first-hop / transit node (a real node).
+     * Chain Landing is also offered inside the routing selectors so any rule
+     * category can be sent through the chain. Traffic then flows:
+     *   rule group -> Chain Landing (landing node) -dialer-proxy-> Relay (transit node).
+     */
+    addChainProxyGroups() {
+        const realProxies = this.getProxies();
+        const realNames = realProxies.map(proxy => this.getProxyName(proxy)).filter(Boolean);
+        if (realNames.length === 0) return;
+
+        const relayName = this.t('outboundNames.Relay');
+        const chainLandingName = this.t('outboundNames.Chain Landing');
+
+        // Landing duplicates: same node config, but dialed through the Relay group.
+        const chainProxies = realProxies.map(proxy => ({
+            ...deepCopy(proxy),
+            name: `${proxy.name}-chain`,
+            'dialer-proxy': relayName
+        }));
+        this.config.proxies.push(...chainProxies);
+        const chainNames = chainProxies.map(proxy => proxy.name);
+
+        // Offer the chain as a target inside existing routing selectors.
+        (this.config['proxy-groups'] || []).forEach(group => {
+            if (group?.type === 'select' && Array.isArray(group.proxies)) {
+                group.proxies.push(chainLandingName);
+            }
+        });
+
+        this.config['proxy-groups'].push({
+            type: 'select',
+            name: chainLandingName,
+            proxies: chainNames
+        });
+        this.config['proxy-groups'].push({
+            type: 'select',
+            name: relayName,
+            proxies: realNames
+        });
+    }
+
     // 生成规则
     generateRules() {
         return generateRules(this.selectedRules, this.customRules);

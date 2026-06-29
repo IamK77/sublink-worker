@@ -74,7 +74,7 @@ describe('Sing-Box JSON input parsing', () => {
         );
 
         const result = await builder.build();
-        const proxies = result.outbounds.filter(o => o.server);
+        const proxies = result.outbounds.filter(o => o.server && !o.tag.endsWith('-chain'));
 
         expect(proxies.length).toBe(3);
         expect(proxies.map(p => p.tag)).toContain('SS-Test');
@@ -94,7 +94,7 @@ describe('Sing-Box JSON input parsing', () => {
         );
 
         const result = await builder.build();
-        const proxies = result.outbounds.filter(o => o.server);
+        const proxies = result.outbounds.filter(o => o.server && !o.tag.endsWith('-chain'));
 
         // Should not include DIRECT, REJECT, or selector groups as proxies
         expect(proxies.map(p => p.tag)).not.toContain('DIRECT');
@@ -137,7 +137,7 @@ describe('Sing-Box JSON input parsing', () => {
         // ClashConfigBuilder returns YAML string, need to parse it
         const yaml = await import('js-yaml');
         const result = yaml.load(resultYaml);
-        const proxies = result.proxies;
+        const proxies = result.proxies.filter(p => !p.name.endsWith('-chain'));
 
         expect(proxies.length).toBe(3);
         // Clash uses 'name' instead of 'tag'
@@ -171,7 +171,7 @@ describe('Sing-Box JSON input parsing', () => {
         );
 
         const result = await builder.build();
-        const proxies = result.outbounds.filter(o => o.server);
+        const proxies = result.outbounds.filter(o => o.server && !o.tag.endsWith('-chain'));
 
         expect(proxies.length).toBe(1);
         expect(proxies[0].tag).toBe('Trojan-Minimal');
@@ -219,7 +219,7 @@ describe('Sing-Box JSON input parsing', () => {
         );
 
         const result = await builder.build();
-        const proxies = result.outbounds.filter(o => o.server);
+        const proxies = result.outbounds.filter(o => o.server && !o.tag.endsWith('-chain'));
 
         expect(proxies.length).toBe(2);
         expect(proxies.map(p => p.tag)).toContain('HY2-Test');

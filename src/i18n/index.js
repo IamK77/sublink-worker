@@ -130,6 +130,8 @@ export const translations = {
       'Cloud Services': '☁️ 云服务',
       'Non-China': '🌐 非中国',
       'Manual Switch': '🖐️ 手动切换',
+      'Relay': '🔗 中转站',
+      'Chain Landing': '🔓 链式落地',
       'GLOBAL': 'GLOBAL'
     },
     generalSettings: '通用设置',
@@ -292,6 +294,8 @@ export const translations = {
       'Cloud Services': '☁️ Cloud Services',
       'Non-China': '🌐 Non-China',
       'Manual Switch': '🖐️ Manual Switch',
+      'Relay': '🔗 Relay',
+      'Chain Landing': '🔓 Chain Landing',
       'GLOBAL': 'GLOBAL'
     },
     generalSettings: 'General Settings',
@@ -448,6 +452,8 @@ export const translations = {
       'Cloud Services': '☁️ سرویس‌های ابری',
       'Non-China': '🌐 خارج از چین',
       'Manual Switch': '🖐️ Manual Switch',
+      'Relay': '🔗 Relay',
+      'Chain Landing': '🔓 Chain Landing',
       'GLOBAL': 'GLOBAL'
     },
     generalSettings: 'تنظیمات عمومی',
@@ -604,6 +610,8 @@ export const translations = {
       'Cloud Services': '☁️ Облачные сервисы',
       'Non-China': '🌐 За пределами Китая',
       'Manual Switch': '🖐️ Ручной выбор',
+      'Relay': '🔗 Транзит',
+      'Chain Landing': '🔓 Цепочка',
       'GLOBAL': 'GLOBAL'
     },
     generalSettings: 'Общие настройки',

@@ -95,9 +95,10 @@ describe('UDP handling in proxy conversion', () => {
             const builder = new ClashConfigBuilder(input, 'minimal', [], null, 'zh-CN', null);
             const built = yaml.load(await builder.build());
 
-            expect(built.proxies).toHaveLength(1);
-            expect(built.proxies[0].type).toBe('ss');
-            expect(built.proxies[0].udp).toBe(true);
+            const realProxies = built.proxies.filter(p => !p.name.endsWith('-chain'));
+            expect(realProxies).toHaveLength(1);
+            expect(realProxies[0].type).toBe('ss');
+            expect(realProxies[0].udp).toBe(true);
         });
 
         it('should keep explicit udp=false when generating Clash proxies', () => {

@@ -21,8 +21,9 @@ vmess://ewogICJ2IjogIjIiLAogICJwcyI6ICJ0dzEubm9kZS5jb20iLAogICJhZGQiOiAidHcxLm5v
         const yamlText = await builder.build();
         const built = yaml.load(yamlText);
 
-        const proxiesCount = (built.proxies || []).length;
-        expect(proxiesCount).toBeGreaterThan(0);
+        // Exclude the relay-chain duplicates this fork appends to the proxy list.
+        const realProxiesCount = (built.proxies || []).filter(p => !p.name.endsWith('-chain')).length;
+        expect(realProxiesCount).toBeGreaterThan(0);
 
         // Check Hong Kong group
         const hkGroup = (built['proxy-groups'] || []).find(g => g && g.name === '🇭🇰 Hong Kong');
@@ -47,7 +48,9 @@ vmess://ewogICJ2IjogIjIiLAogICJwcyI6ICJ0dzEubm9kZS5jb20iLAogICJhZGQiOiAidHcxLm5v
         const manualGroup = (built['proxy-groups'] || []).find(g => g && g.name === manualName);
         expect(manualGroup).toBeDefined();
         expect(manualGroup.type).toBe('select');
-        expect(manualGroup.proxies.length).toBe(proxiesCount);
+        // Manual Switch lists the real nodes plus the injected chain-landing option.
+        const manualReal = manualGroup.proxies.filter(p => p !== '🔓 链式落地');
+        expect(manualReal.length).toBe(realProxiesCount);
 
         // Check node select group
         const nodeSelectLabel = t('outboundNames.Node Select');
@@ -56,7 +59,7 @@ vmess://ewogICJ2IjogIjIiLAogICJwcyI6ICJ0dzEubm9kZS5jb20iLAogICJhZGQiOiAidHcxLm5v
         expect(nodeSelectGroup).toBeDefined();
 
         const expectedProxies = ['DIRECT', 'REJECT', autoName, manualName, '🇭🇰 Hong Kong', '🇹🇼 Taiwan', '🇺🇸 United States'];
-        const actualProxies = nodeSelectGroup.proxies || [];
+        const actualProxies = (nodeSelectGroup.proxies || []).filter(p => p !== '🔓 链式落地');
         expect(actualProxies.sort()).toEqual(expectedProxies.sort());
 
         // Check Youtube group has correct members

@@ -19,8 +19,10 @@ jobs:
           node-version: '22'
       
       - name: Install dependencies
-        run: npm install
-      
+        run: |
+          npm config set registry https://registry.npmmirror.com
+          npm install
+
       - name: Install wrangler
         run: npm install -g wrangler
       
