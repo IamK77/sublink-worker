@@ -8,6 +8,7 @@ import { Footer } from '../components/Footer.jsx';
 import { UpdateChecker } from '../components/UpdateChecker.jsx';
 import { SingboxConfigBuilder } from '../builders/SingboxConfigBuilder.js';
 import { ClashConfigBuilder } from '../builders/ClashConfigBuilder.js';
+import { applyChainPolicy } from '../builders/chainPolicy.js';
 import { SurgeConfigBuilder } from '../builders/SurgeConfigBuilder.js';
 import { createTranslator, resolveLanguage } from '../i18n/index.js';
 import { encodeBase64, tryDecodeSubscriptionLines } from '../utils.js';
@@ -162,6 +163,17 @@ export function createApp(bindings = {}) {
                 includeAutoSelect
             );
             await builder.build();
+            const chainPolicy = c.req.query('chain_policy');
+            if (chainPolicy !== undefined) {
+                let policy;
+                try { policy = JSON.parse(chainPolicy); }
+                catch { return c.text('Invalid chain_policy JSON', 400); }
+                applyChainPolicy(builder.config, policy, {
+                    transit: builder.t('outboundNames.Relay'),
+                    landing: builder.t('outboundNames.Chain Landing'),
+                    auto: builder.t('outboundNames.Auto Select')
+                });
+            }
             const userinfo = builder.getSubscriptionUserinfo();
             const headers = { 'Content-Type': 'text/yaml; charset=utf-8' };
             if (userinfo) {
