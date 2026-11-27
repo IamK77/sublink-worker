@@ -1,16 +1,19 @@
 import { InvalidPayloadError } from '../services/errors.js';
 
-export const ROUTING = { fallback: '🛟 线路容灾', ai: '💬 AI 服务', finance: '💰 金融服务', main: '🚀 节点选择' };
+export const ROUTING = { fallback: '🛟 线路容灾', ai: '💬 AI 服务', finance: '💰 金融服务', main: '🚀 节点选择', manual: '👆 手动节点选择' };
 
-// Keep account traffic outside every mutable relay and automatic selector.
+// Keep automatic switching outside account selections while preserving manual paths.
 export function applyRoutingPolicy(config, policy) {
     if (policy === undefined) return config;
     const fail = () => { throw new InvalidPayloadError('Invalid routing_policy; expected fixed exit/transit and two direct bulk candidates'); };
-    if (!policy || policy.version !== 1 || Object.keys(policy).sort().join(',') !== 'bulk,exit,transit,version' ||
+    if (!policy || ![1, 2].includes(policy.version) || Object.keys(policy).sort().join(',') !==
+        (policy.version === 2 ? 'bulk,exit,manual,transit,version' : 'bulk,exit,transit,version') ||
         !Array.isArray(policy.bulk) || policy.bulk.length !== 2 || new Set(policy.bulk).size !== 2) fail();
     const direct = new Map((config.proxies || []).filter(p => !p['dialer-proxy']).map(p => [p.name, p]));
     if (![policy.exit, policy.transit, ...policy.bulk].every(n => typeof n === 'string' && direct.has(n)) ||
         policy.exit === policy.transit || policy.bulk.includes(policy.exit)) fail();
+    if (policy.version === 2 && (!Array.isArray(policy.manual) || policy.manual.length !== direct.size ||
+        new Set(policy.manual).size !== direct.size || policy.manual.some(n => !direct.has(n)))) fail();
     const result = structuredClone(config);
     const fixed = `${policy.exit}-fixed`;
     if (result.proxies.some(p => p.name === fixed) || result['proxy-groups'].some(g => g.name === ROUTING.fallback)) fail();
@@ -22,6 +25,26 @@ export function applyRoutingPolicy(config, policy) {
     groups.get('⚡ 自动选择').proxies = [...policy.bulk];
     for (const name of [ROUTING.ai, ROUTING.finance]) {
         Object.assign(groups.get(name), { type: 'select', proxies: [fixed, policy.exit] });
+    }
+    if (policy.version === 2) {
+        if (groups.has(ROUTING.manual)) fail();
+        const choices = [...policy.manual, ...policy.manual.map(n => `${n}-chain`)];
+        result['proxy-groups'].push({ name: ROUTING.manual, type: 'select', proxies: choices });
+        groups.get(ROUTING.ai).proxies = [fixed, ROUTING.manual, ...choices];
+        const proxies = new Map(result.proxies.map(p => [p.name, p]));
+        const allGroups = new Map(result['proxy-groups'].map(g => [g.name, g]));
+        const visit = (name, ancestors = []) => {
+            if (ancestors.includes(name)) fail();
+            const group = allGroups.get(name);
+            const proxy = proxies.get(name);
+            if (group) {
+                if (group.type !== 'select' || !group.proxies?.length) fail();
+                for (const member of group.proxies) visit(member, [...ancestors, name]);
+            } else if (proxy) {
+                if (proxy['dialer-proxy']) visit(proxy['dialer-proxy'], [...ancestors, name]);
+            } else fail();
+        };
+        visit(ROUTING.ai);
     }
     const first = (name, target) => {
         const group = groups.get(name);

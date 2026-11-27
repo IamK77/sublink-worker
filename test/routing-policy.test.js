@@ -45,4 +45,25 @@ describe('fixed account exit and independent bulk failover', () => {
         query.set('routing_policy', '{broken');
         expect((await app.request('http://test/clash?' + query)).status).toBe(400);
     });
+    it('version 2 allows every endpoint and chain through manual-only selectors', async () => {
+        const app = createApp({ logger: { error() {} } });
+        const query = params();
+        const legacy = yaml.load(await (await app.request('http://test/clash?' + query)).text());
+        const v2 = { ...policy, version: 2, manual: ['Exit', 'Route', 'Backup'] };
+        query.set('routing_policy', JSON.stringify(v2));
+        const response = await app.request('http://test/clash?' + query);
+        expect(response.status).toBe(200);
+        const actual = yaml.load(await response.text());
+        const groups = new Map(actual['proxy-groups'].map(g => [g.name, g]));
+        const members = ['Exit', 'Route', 'Backup', 'Exit-chain', 'Route-chain', 'Backup-chain'];
+        expect(groups.get('👆 手动节点选择')).toEqual({ name: '👆 手动节点选择', type: 'select', proxies: members });
+        expect(groups.get('💬 AI 服务').proxies).toEqual(['Exit-fixed', '👆 手动节点选择', ...members]);
+        expect(groups.get('💰 金融服务').proxies).toEqual(['Exit-fixed', 'Exit']);
+        const indirect = structuredClone(legacy);
+        indirect['proxy-groups'].find(g => g.name === '🔗 中转站').proxies.push('⚡ 自动选择');
+        expect(() => applyRoutingPolicy(indirect, v2)).toThrow();
+        expect(() => applyRoutingPolicy(legacy, { ...v2, manual: ['Exit'] })).toThrow();
+        expect(actual.proxies.slice(0, -1)).toEqual(legacy.proxies);
+        expect(actual.rules).toEqual(applyRoutingPolicy(legacy, policy).rules);
+    });
 });
