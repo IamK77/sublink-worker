@@ -6,15 +6,15 @@ export const ROUTING = { fallback: '🛟 线路容灾', ai: '💬 AI 服务', fi
 export function applyRoutingPolicy(config, policy) {
     if (policy === undefined) return config;
     const fail = () => { throw new InvalidPayloadError('Invalid routing_policy; expected fixed exit/transit and two direct bulk candidates'); };
-    if (!policy || ![1, 2, 3].includes(policy.version) || Object.keys(policy).sort().join(',') !==
-        (policy.version === 2 ? 'bulk,exit,manual,transit,version' : policy.version === 3 ? 'ai_choices,bulk,exit,transit,version' : 'bulk,exit,transit,version') ||
+    if (!policy || ![1, 2, 3, 4].includes(policy.version) || Object.keys(policy).sort().join(',') !==
+        (policy.version === 2 ? 'bulk,exit,manual,transit,version' : [3, 4].includes(policy.version) ? 'ai_choices,bulk,exit,transit,version' : 'bulk,exit,transit,version') ||
         !Array.isArray(policy.bulk) || policy.bulk.length !== 2 || new Set(policy.bulk).size !== 2) fail();
     const direct = new Map((config.proxies || []).filter(p => !p['dialer-proxy']).map(p => [p.name, p]));
     if (![policy.exit, policy.transit, ...policy.bulk].every(n => typeof n === 'string' && direct.has(n)) ||
         policy.exit === policy.transit || policy.bulk.includes(policy.exit)) fail();
     if (policy.version === 2 && (!Array.isArray(policy.manual) || policy.manual.length !== direct.size ||
         new Set(policy.manual).size !== direct.size || policy.manual.some(n => !direct.has(n)))) fail();
-    if (policy.version === 3 && (!Array.isArray(policy.ai_choices) || policy.ai_choices.length !== 4 ||
+    if ([3, 4].includes(policy.version) && (!Array.isArray(policy.ai_choices) || policy.ai_choices.length !== 4 ||
         new Set(policy.ai_choices).size !== 4 || policy.ai_choices[2] !== '🔓 链式落地' || policy.ai_choices[3] !== ROUTING.main ||
         policy.ai_choices.slice(0, 2).some(n => !direct.has(n)))) fail();
     const result = structuredClone(config);
@@ -49,7 +49,7 @@ export function applyRoutingPolicy(config, policy) {
         };
         visit(ROUTING.ai);
     }
-    if (policy.version === 3) {
+    if ([3, 4].includes(policy.version)) {
         if (groups.has(ROUTING.manual) || !groups.has('🔓 链式落地')) fail();
         groups.get(ROUTING.ai).proxies = [...policy.ai_choices];
     }
@@ -67,7 +67,7 @@ export function applyRoutingPolicy(config, policy) {
     const privateRule = 'RULE-SET,private-ip,🏠 私有网络,no-resolve';
     if (result.rules.filter(r => r === privateRule).length !== 1) fail();
     result.rules = [privateRule, ...result.rules.filter(r => r !== privateRule)];
-    if (policy.version === 3) {
+    if ([3, 4].includes(policy.version)) {
         const proxies = new Map(result.proxies.map(p => [p.name, p]));
         const allGroups = new Map(result['proxy-groups'].map(g => [g.name, g]));
         const visit = (name, ancestors = [], allowAutomatic = false) => {
@@ -82,6 +82,16 @@ export function applyRoutingPolicy(config, policy) {
             } else if (!(allowAutomatic && ['DIRECT', 'REJECT'].includes(name))) fail();
         };
         visit(ROUTING.ai);
+    }
+    if (policy.version === 4) {
+        const dns = ['https://1.1.1.1/dns-query#' + ROUTING.ai, 'https://8.8.8.8/dns-query#' + ROUTING.ai];
+        if (!result.dns?.['nameserver-policy']) fail();
+        Object.assign(result.dns, { nameserver: [...dns], fallback: [], 'prefer-h3': false });
+        result.dns['nameserver-policy']['geosite:geolocation-!cn'] = [...dns];
+        result.dns['nameserver-policy']['rule-set:category-ai-!cn'] = [...dns];
+        result.rules.splice(1, 0,
+            'DOMAIN-REGEX,(^|\\.)(stun|turn)[0-9a-z-]*\\.,' + ROUTING.ai,
+            'AND,((NETWORK,UDP),(DST-PORT,3478/5349/19302-19309)),' + ROUTING.ai);
     }
     return result;
 }

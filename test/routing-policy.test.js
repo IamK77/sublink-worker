@@ -45,6 +45,27 @@ describe('fixed account exit and independent bulk failover', () => {
         query.set('routing_policy', '{broken');
         expect((await app.request('http://test/clash?' + query)).status).toBe(400);
     });
+    it('version 4 pins auxiliary DNS and STUN to AI while preserving other configuration', async () => {
+        const app = createApp({ logger: { error() {} } });
+        const legacy = yaml.load(await (await app.request('http://test/clash?' + params())).text());
+        const v3 = { ...policy, version: 3, ai_choices: ['Exit', 'Backup', '🔓 链式落地', '🚀 节点选择'] };
+        const old = applyRoutingPolicy(legacy, v3);
+        const query = params();
+        query.set('routing_policy', JSON.stringify({ ...v3, version: 4 }));
+        const response = await app.request('http://test/clash?' + query);
+        expect(response.status).toBe(200);
+        const actual = yaml.load(await response.text());
+        expect(actual.proxies).toEqual(old.proxies);
+        expect(actual['proxy-groups']).toEqual(old['proxy-groups']);
+        expect(actual['rule-providers']).toEqual(old['rule-providers']);
+        expect([actual.rules[0], ...actual.rules.slice(3)]).toEqual(old.rules);
+        expect(actual.rules[2]).toBe('AND,((NETWORK,UDP),(DST-PORT,3478/5349/19302-19309)),💬 AI 服务');
+        expect(actual.dns.nameserver).toEqual(['https://1.1.1.1/dns-query#💬 AI 服务', 'https://8.8.8.8/dns-query#💬 AI 服务']);
+        expect(actual.dns.fallback).toEqual([]);
+        expect(actual.dns['nameserver-policy']['geosite:cn,private']).toEqual(old.dns['nameserver-policy']['geosite:cn,private']);
+        expect(actual.dns['proxy-server-nameserver']).toEqual(old.dns['proxy-server-nameserver']);
+        expect(actual.dns.ipv6).toEqual(old.dns.ipv6);
+    });
     it('version 3 reuses landing and main groups with scoped automatic inheritance', async () => {
         const app = createApp({ logger: { error() {} } });
         const query = params();
