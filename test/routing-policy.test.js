@@ -45,6 +45,32 @@ describe('fixed account exit and independent bulk failover', () => {
         query.set('routing_policy', '{broken');
         expect((await app.request('http://test/clash?' + query)).status).toBe(400);
     });
+    it('version 3 reuses landing and main groups with scoped automatic inheritance', async () => {
+        const app = createApp({ logger: { error() {} } });
+        const query = params();
+        const legacy = yaml.load(await (await app.request('http://test/clash?' + query)).text());
+        const v3 = { ...policy, version: 3, ai_choices: ['Exit', 'Backup', '🔓 链式落地', '🚀 节点选择'] };
+        query.set('routing_policy', JSON.stringify(v3));
+        const response = await app.request('http://test/clash?' + query);
+        expect(response.status).toBe(200);
+        const actual = yaml.load(await response.text());
+        const groups = new Map(actual['proxy-groups'].map(g => [g.name, g]));
+        expect(groups.get('💬 AI 服务').proxies).toEqual(v3.ai_choices);
+        expect(groups.has('👆 手动节点选择')).toBe(false);
+        const previous = applyRoutingPolicy(legacy, policy);
+        expect(actual.proxies).toEqual(previous.proxies);
+        expect(actual.rules).toEqual(previous.rules);
+        expect(actual['proxy-groups'].filter(g => g.name !== '💬 AI 服务')).toEqual(previous['proxy-groups'].filter(g => g.name !== '💬 AI 服务'));
+        for (const name of ['🚀 节点选择', '🔗 中转站']) {
+            const bad = structuredClone(legacy);
+            bad['proxy-groups'].find(g => g.name === name).proxies.push('💬 AI 服务');
+            expect(() => applyRoutingPolicy(bad, v3)).toThrow();
+        }
+        const bad = structuredClone(legacy);
+        bad['proxy-groups'].find(g => g.name === '🔗 中转站').proxies.push('⚡ 自动选择');
+        expect(() => applyRoutingPolicy(bad, v3)).toThrow();
+        expect(() => applyRoutingPolicy(legacy, { ...v3, ai_choices: ['Exit', 'Exit', '🔓 链式落地', '🚀 节点选择'] })).toThrow();
+    });
     it('version 2 allows every endpoint and chain through manual-only selectors', async () => {
         const app = createApp({ logger: { error() {} } });
         const query = params();
