@@ -9,6 +9,7 @@ import { UpdateChecker } from '../components/UpdateChecker.jsx';
 import { SingboxConfigBuilder } from '../builders/SingboxConfigBuilder.js';
 import { ClashConfigBuilder } from '../builders/ClashConfigBuilder.js';
 import { applyChainPolicy } from '../builders/chainPolicy.js';
+import { applyRoutingPolicy } from '../builders/routingPolicy.js';
 import { SurgeConfigBuilder } from '../builders/SurgeConfigBuilder.js';
 import { createTranslator, resolveLanguage } from '../i18n/index.js';
 import { encodeBase64, tryDecodeSubscriptionLines } from '../utils.js';
@@ -174,12 +175,20 @@ export function createApp(bindings = {}) {
                     auto: builder.t('outboundNames.Auto Select')
                 });
             }
+            const routingPolicy = c.req.query('routing_policy');
+            let routingTransform;
+            if (routingPolicy !== undefined) {
+                let policy;
+                try { policy = JSON.parse(routingPolicy); }
+                catch { return c.text('Invalid routing_policy JSON', 400); }
+                routingTransform = config => applyRoutingPolicy(config, policy);
+            }
             const userinfo = builder.getSubscriptionUserinfo();
             const headers = { 'Content-Type': 'text/yaml; charset=utf-8' };
             if (userinfo) {
                 headers['subscription-userinfo'] = userinfo;
             }
-            return c.text(builder.formatConfig(), 200, headers);
+            return c.text(builder.formatConfig(routingTransform), 200, headers);
         } catch (error) {
             return handleError(c, error, runtime.logger);
         }

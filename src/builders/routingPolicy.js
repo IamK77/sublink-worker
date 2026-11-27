@@ -1,0 +1,41 @@
+import { InvalidPayloadError } from '../services/errors.js';
+
+export const ROUTING = { fallback: '🛟 线路容灾', ai: '💬 AI 服务', finance: '💰 金融服务', main: '🚀 节点选择' };
+
+// Keep account traffic outside every mutable relay and automatic selector.
+export function applyRoutingPolicy(config, policy) {
+    if (policy === undefined) return config;
+    const fail = () => { throw new InvalidPayloadError('Invalid routing_policy; expected fixed exit/transit and two direct bulk candidates'); };
+    if (!policy || policy.version !== 1 || Object.keys(policy).sort().join(',') !== 'bulk,exit,transit,version' ||
+        !Array.isArray(policy.bulk) || policy.bulk.length !== 2 || new Set(policy.bulk).size !== 2) fail();
+    const direct = new Map((config.proxies || []).filter(p => !p['dialer-proxy']).map(p => [p.name, p]));
+    if (![policy.exit, policy.transit, ...policy.bulk].every(n => typeof n === 'string' && direct.has(n)) ||
+        policy.exit === policy.transit || policy.bulk.includes(policy.exit)) fail();
+    const result = structuredClone(config);
+    const fixed = `${policy.exit}-fixed`;
+    if (result.proxies.some(p => p.name === fixed) || result['proxy-groups'].some(g => g.name === ROUTING.fallback)) fail();
+    result.proxies.push({ ...structuredClone(direct.get(policy.exit)), name: fixed, 'dialer-proxy': policy.transit });
+    const groups = new Map(result['proxy-groups'].map(g => [g.name, g]));
+    for (const name of [ROUTING.ai, ROUTING.finance, ROUTING.main, '🛑 广告拦截', '📺 哔哩哔哩', '🏠 私有网络', '🔒 国内服务', '⚡ 自动选择', '📹 油管视频', '🎬 流媒体', '🎮 游戏平台']) {
+        if (!groups.has(name)) fail();
+    }
+    groups.get('⚡ 自动选择').proxies = [...policy.bulk];
+    for (const name of [ROUTING.ai, ROUTING.finance]) {
+        Object.assign(groups.get(name), { type: 'select', proxies: [fixed, policy.exit] });
+    }
+    const first = (name, target) => {
+        const group = groups.get(name);
+        if (group.type !== 'select') fail();
+        group.proxies = [target, ...group.proxies.filter(n => n !== target)];
+    };
+    first(ROUTING.main, ROUTING.fallback);
+    for (const name of ['📹 油管视频', '🎬 流媒体', '🎮 游戏平台']) first(name, ROUTING.fallback);
+    for (const name of ['📺 哔哩哔哩', '🏠 私有网络', '🔒 国内服务']) first(name, 'DIRECT');
+    first('🛑 广告拦截', 'REJECT');
+    result['proxy-groups'].push({ name: ROUTING.fallback, type: 'fallback', proxies: [...policy.bulk],
+        url: 'https://www.gstatic.com/generate_204', interval: 300, lazy: false });
+    const privateRule = 'RULE-SET,private-ip,🏠 私有网络,no-resolve';
+    if (result.rules.filter(r => r === privateRule).length !== 1) fail();
+    result.rules = [privateRule, ...result.rules.filter(r => r !== privateRule)];
+    return result;
+}

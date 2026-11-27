@@ -697,7 +697,7 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
         return generateRules(this.selectedRules, this.customRules);
     }
 
-    formatConfig() {
+    formatConfig(transform) {
         const rules = this.generateRules();
         const useMrs = supportsMrsFormat(this.userAgent);
         const { site_rule_providers, ip_rule_providers } = generateClashRuleSets(this.selectedRules, this.customRules, useMrs);
@@ -744,6 +744,10 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
             this.config['secret'] = secret;
         }
 
+        if (transform) {
+            this.config = transform(this.config);
+            this.validateProxyGroups();
+        }
         return yaml.dump(this.config);
     }
 }

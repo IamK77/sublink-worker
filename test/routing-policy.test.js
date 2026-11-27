@@ -1,0 +1,48 @@
+import { describe, it, expect } from 'vitest';
+import yaml from 'js-yaml';
+import { createApp } from '../src/app/createApp.jsx';
+import { applyRoutingPolicy } from '../src/builders/routingPolicy.js';
+
+const policy = { version: 1, exit: 'Exit', transit: 'Route', bulk: ['Route', 'Backup'] };
+const params = () => new URLSearchParams({ config: ['Route', 'Backup', 'Exit'].map(n =>
+    `ss://YWVzLTI1Ni1nY206dGVzdA@${n.toLowerCase()}.example:443#${n}`).join('\n'), selectedRules: 'comprehensive' });
+
+describe('fixed account exit and independent bulk failover', () => {
+    it('pins AI to a real transit node, without any automatic or mutable group dependency', async () => {
+        const app = createApp({ logger: { error() {} } });
+        const query = params();
+        const legacyResponse = await app.request('http://test/clash?' + query);
+        const legacy = yaml.load(await legacyResponse.text());
+        query.set('routing_policy', JSON.stringify(policy));
+        const response = await app.request('http://test/clash?' + query);
+        expect(response.status).toBe(200);
+        const actual = yaml.load(await response.text());
+        const groups = new Map(actual['proxy-groups'].map(g => [g.name, g]));
+        expect(groups.get('💬 AI 服务')).toMatchObject({ type: 'select', proxies: ['Exit-fixed', 'Exit'] });
+        expect(groups.get('💰 金融服务')).toMatchObject({ type: 'select', proxies: ['Exit-fixed', 'Exit'] });
+        expect(actual.proxies.find(p => p.name === 'Exit-fixed')).toEqual({
+            ...legacy.proxies.find(p => p.name === 'Exit'), name: 'Exit-fixed', 'dialer-proxy': 'Route'
+        });
+        expect(groups.get('🛟 线路容灾')).toMatchObject({ type: 'fallback', proxies: ['Route', 'Backup'] });
+        expect(groups.get('⚡ 自动选择').proxies).toEqual(['Route', 'Backup']);
+        expect(groups.get('🛑 广告拦截').proxies[0]).toBe('REJECT');
+        expect(groups.get('📺 哔哩哔哩').proxies[0]).toBe('DIRECT');
+        expect(actual.proxies.slice(0, -1)).toEqual(legacy.proxies);
+        expect(actual['rule-providers']).toEqual(legacy['rule-providers']);
+        expect([...actual.rules].sort()).toEqual([...legacy.rules].sort());
+        expect(actual.rules[0]).toBe('RULE-SET,private-ip,🏠 私有网络,no-resolve');
+        expect(applyRoutingPolicy(legacy, undefined)).toEqual(legacy);
+    });
+    it('rejects invalid policy atomically and returns 400 for malformed JSON', async () => {
+        const app = createApp({ logger: { error() {} } });
+        const query = params();
+        const before = yaml.load(await (await app.request('http://test/clash?' + query)).text());
+        for (const change of [{ transit: '🚀 节点选择' }, { bulk: ['Route', 'Exit'] }, { exit: 'Route' }, { bulk: ['Route', 'Route'] }, { version: 2 }, { extra: true }]) {
+            const original = structuredClone(before);
+            expect(() => applyRoutingPolicy(before, { ...policy, ...change })).toThrow();
+            expect(before).toEqual(original);
+        }
+        query.set('routing_policy', '{broken');
+        expect((await app.request('http://test/clash?' + query)).status).toBe(400);
+    });
+});
