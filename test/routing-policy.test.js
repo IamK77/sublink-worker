@@ -8,6 +8,22 @@ const params = () => new URLSearchParams({ config: ['Route', 'Backup', 'Exit'].m
     `ss://YWVzLTI1Ni1nY206dGVzdA@${n.toLowerCase()}.example:443#${n}`).join('\n'), selectedRules: 'comprehensive' });
 
 describe('fixed account exit and independent bulk failover', () => {
+    it('v5 reuses landing and main for finance and drops the fixed alias without changing v4', async () => {
+        const app = createApp({ logger: { error() {} } });
+        const input = yaml.load(await (await app.request('http://test/clash?' + params())).text());
+        const v4 = { ...policy, version: 4, ai_choices: ['Exit', 'Backup', '🔓 链式落地', '🚀 节点选择'] };
+        const expected = applyRoutingPolicy(input, v4);
+        const finance = expected['proxy-groups'].find(g => g.name === '💰 金融服务');
+        expect(finance.proxies).toEqual(['Exit-fixed', 'Exit']);
+        finance.proxies = ['🔓 链式落地', 'Exit', '🚀 节点选择'];
+        expected.proxies = expected.proxies.filter(p => p.name !== 'Exit-fixed');
+        const ai_choices = ['Exit', '🔓 链式落地', '🚀 节点选择'];
+        expected['proxy-groups'].find(g => g.name === '💬 AI 服务').proxies = ai_choices;
+        const v5 = { ...v4, version: 5, ai_choices };
+        expect(applyRoutingPolicy(input, v5)).toEqual(expected);
+        input['proxy-groups'].find(g => g.name === '🚀 节点选择').proxies.push('💰 金融服务');
+        expect(() => applyRoutingPolicy(input, v5)).toThrow();
+    });
     it('pins AI to a real transit node, without any automatic or mutable group dependency', async () => {
         const app = createApp({ logger: { error() {} } });
         const query = params();
